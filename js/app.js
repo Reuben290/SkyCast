@@ -402,6 +402,19 @@
     })
   );
 
-  // Expose a few internals for the feature modules below.
-  window.SkyApp = { state, el, render, load, searchCity, setStatus, fmtDay, fmtTime, cityDate, deg, toUnit, escapeHTML };
+  /* ---- °C / °F --------------------------------------------------------- */
+  const unitButtons = document.querySelectorAll("[data-unit]");
+
+  function setUnit(unit) {
+    state.unit = unit;
+    localStorage.setItem("skycast:unit", unit);
+    unitButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.unit === unit)));
+    render(); // data is cached in metric, so this is instant
+  }
+
+  unitButtons.forEach((b) => b.addEventListener("click", () => setUnit(b.dataset.unit)));
+
+  /* ---- Start-up -------------------------------------------------------- */
+  const savedUnit = localStorage.getItem("skycast:unit");
+  if (savedUnit === "imperial" || savedUnit === "metric") setUnit(savedUnit);
 })();
