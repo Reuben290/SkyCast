@@ -101,7 +101,12 @@
   }
 
   /* ---- Loading flow ---------------------------------------------------- */
-  async function load(label, fetchCurrent) {
+  /**
+   * @param label        what the user asked for (used in messages)
+   * @param fetchCurrent fn(opts) → current-weather JSON
+   * @param displayName  optional name to show instead of OWM's station name
+   */
+  async function load(label, fetchCurrent, displayName = null) {
     if (!SkyAPI.getKey()) {
       el.keyDialog.showModal();
       return;
@@ -117,6 +122,7 @@
     try {
       const current = await fetchCurrent({ signal: ctrl.signal });
       const forecast = await SkyAPI.forecast(current.coord.lat, current.coord.lon, { signal: ctrl.signal });
+      if (displayName) current.name = displayName;
       state.current = current;
       state.forecast = forecast;
       setStatus(null);
@@ -392,6 +398,8 @@
   /* ---- Events ---------------------------------------------------------- */
   el.form.addEventListener("submit", (e) => {
     e.preventDefault();
+    clearTimeout(suggest.timer);
+    closeSuggestions();
     searchCity(el.input.value);
   });
 
@@ -401,6 +409,100 @@
       searchCity(btn.dataset.city);
     })
   );
+
+  /* ---- City suggestions (geocoding autocomplete) ----------------------- */
+  const suggest = { items: [], active: -1, timer: null, ctrl: null };
+  const list = $("#suggestions");
+
+  function placeLabel(p) {
+    return [p.state, countryName(p.country)].filter(Boolean).join(", ");
+  }
+
+  function loadPlace(p) {
+    closeSuggestions();
+    el.input.value = p.name;
+    load(p.name, (opts) => SkyAPI.currentByCoords(p.lat, p.lon, opts), p.name);
+  }
+
+  function closeSuggestions() {
+    list.hidden = true;
+    list.innerHTML = "";
+    suggest.items = [];
+    suggest.active = -1;
+    el.input.setAttribute("aria-expanded", "false");
+    el.input.removeAttribute("aria-activedescendant");
+  }
+
+  function showSuggestions(places) {
+    // The geocoder often returns the same city twice (different local names)
+    const seen = new Set();
+    suggest.items = places.filter((p) => {
+      const k = `${p.name}|${p.state}|${p.country}`;
+      return !seen.has(k) && seen.add(k);
+    });
+    suggest.active = -1;
+    if (!suggest.items.length) return closeSuggestions();
+
+    list.innerHTML = suggest.items
+      .map((p, i) => `<li role="option" id="sug-${i}" data-i="${i}" aria-selected="false">
+          <span>${escapeHTML(p.name)}</span><small>${escapeHTML(placeLabel(p))}</small></li>`)
+      .join("");
+    list.hidden = false;
+    el.input.setAttribute("aria-expanded", "true");
+  }
+
+  function highlight(i) {
+    const n = suggest.items.length;
+    suggest.active = (i + n) % n;
+    [...list.children].forEach((li, idx) => li.setAttribute("aria-selected", String(idx === suggest.active)));
+    el.input.setAttribute("aria-activedescendant", `sug-${suggest.active}`);
+  }
+
+  el.input.addEventListener("input", () => {
+    clearTimeout(suggest.timer);
+    const q = el.input.value.trim();
+    if (q.length < 2 || !SkyAPI.getKey()) return closeSuggestions();
+
+    suggest.timer = setTimeout(async () => {
+      suggest.ctrl?.abort();
+      suggest.ctrl = new AbortController();
+      try {
+        showSuggestions(await SkyAPI.searchPlaces(q, { signal: suggest.ctrl.signal }));
+      } catch {
+        closeSuggestions(); // suggestions are a nice-to-have; stay quiet on failure
+      }
+    }, 280);
+  });
+
+  el.input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(suggest.active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(suggest.active - 1); }
+    else if (e.key === "Escape") closeSuggestions();
+    else if (e.key === "Enter" && suggest.active >= 0) {
+      e.preventDefault();
+      loadPlace(suggest.items[suggest.active]);
+    }
+  });
+
+  // mousedown fires before the input's blur, so the click isn't lost
+  list.addEventListener("mousedown", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
+    e.preventDefault();
+    loadPlace(suggest.items[+li.dataset.i]);
+  });
+
+  el.input.addEventListener("blur", () => setTimeout(closeSuggestions, 100));
+
+  // Press "/" anywhere to jump to search
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== el.input && !e.target.closest("input, textarea, dialog")) {
+      e.preventDefault();
+      el.input.focus();
+      el.input.select();
+    }
+  });
 
   /* ---- °C / °F --------------------------------------------------------- */
   const unitButtons = document.querySelectorAll("[data-unit]");
