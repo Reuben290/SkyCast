@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkyCast · Live weather, any city</title>
+  <meta name="description" content="Search any city and read its live weather: temperature, wind, humidity, sun times and a 5-day outlook." />
+  <link rel="icon" type="image/png" href="assets/logo-180.png" />
+  <link rel="apple-touch-icon" href="assets/logo-180.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body data-sky="default">
+  <div class="paper-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="SkyCast home">
+      <img src="assets/logo-180.png" alt="" width="40" height="40" />
+      <span>SkyCast</span>
+    </a>
+
+    <form class="search" id="search-form" role="search" autocomplete="off">
+      <label for="search-input" class="sr-only">Search a city</label>
+      <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="search-input" name="city" type="search" placeholder="Search a city — try “Accra” or “Reykjavík”" spellcheck="false"
+             aria-autocomplete="list" aria-controls="suggestions" aria-expanded="false" />
+      <kbd class="search__hint" aria-hidden="true">/</kbd>
+      <button type="submit" class="search__go">Search</button>
+      <ul class="suggestions" id="suggestions" role="listbox" hidden></ul>
+    </form>
+
+    <div class="controls">
+      <button class="icon-btn" id="locate-btn" type="button" title="Use my location" aria-label="Use my location">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg>
+      </button>
+      <div class="unit-toggle" role="group" aria-label="Temperature unit">
+        <button type="button" data-unit="metric" aria-pressed="true">°C</button>
+        <button type="button" data-unit="imperial" aria-pressed="false">°F</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Status line: loading / errors are announced to screen readers -->
+    <p class="status" id="status" role="status" aria-live="polite" hidden></p>
+
+    <!-- Empty state -->
+    <section class="welcome" id="welcome">
+      <p class="eyebrow">Station log · no reading yet</p>
+      <h1 class="welcome__title">What’s the sky<br />doing <em>out there?</em></h1>
+      <p class="welcome__lede">Type any city to pull its live conditions, or let SkyCast read your location.</p>
+      <div class="chips" id="quick-picks">
+        <button type="button" class="chip" data-city="Accra">Accra</button>
+        <button type="button" class="chip" data-city="London">London</button>
+        <button type="button" class="chip" data-city="Tokyo">Tokyo</button>
+        <button type="button" class="chip" data-city="New York">New York</button>
+        <button type="button" class="chip" data-city="Reykjavík">Reykjavík</button>
+      </div>
+      <div class="recent" id="recent" hidden>
+        <p class="eyebrow">Recent</p>
+        <div class="chips" id="recent-list"></div>
+      </div>
+    </section>
+
+    <!-- Results dashboard (filled by JS) -->
+    <section class="report" id="report" hidden aria-labelledby="place-name">
+      <div class="hero">
+        <div class="hero__place">
+          <p class="eyebrow" id="place-meta"></p>
+          <h1 class="place" id="place-name"></h1>
+          <p class="clock" id="local-time"></p>
+        </div>
+        <div class="hero__reading">
+          <div class="hero__icon" id="hero-icon"></div>
+          <div>
+            <p class="temp" id="temp"></p>
+            <p class="condition" id="condition"></p>
+            <p class="hilo" id="hilo"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="gauges" id="gauges"></div>
+
+      <div class="panels">
+        <article class="panel panel--chart">
+          <header class="panel__head">
+            <h2>Next 24 hours</h2>
+            <p class="panel__sub" id="chart-sub"></p>
+          </header>
+          <div id="hourly-chart" class="chart"></div>
+        </article>
+
+        <article class="panel panel--forecast">
+          <header class="panel__head">
+            <h2>5-day outlook</h2>
+            <p class="panel__sub">low — high</p>
+          </header>
+          <ol class="forecast" id="forecast"></ol>
+        </article>
+      </div>
+
+      <p class="updated" id="updated"></p>
+    </section>
+  </main>
+
+  <!-- Shown only when no API key is configured -->
+  <dialog class="key-dialog" id="key-dialog">
+    <form method="dialog" id="key-form">
+      <p class="eyebrow">Setup · one time</p>
+      <h2>Add your OpenWeatherMap key</h2>
+      <p>SkyCast reads live data from OpenWeatherMap. Grab a free key from
+        <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener">your OWM account</a>
+        and paste it below. It’s stored only in this browser.</p>
+      <label for="key-input" class="sr-only">API key</label>
+      <input id="key-input" type="text" placeholder="32-character key" required minlength="20" spellcheck="false" />
+      <p class="key-note">New keys can take up to an hour to activate.</p>
+      <button type="submit" class="btn">Save key</button>
+    </form>
+  </dialog>
+
+  <footer class="foot">
+    <span>Data · <a href="https://openweathermap.org" target="_blank" rel="noopener">OpenWeatherMap</a></span>
+    <span>Built by Reuben</span>
+  </footer>
+
+  <script src="config.js" onerror="this.remove()"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

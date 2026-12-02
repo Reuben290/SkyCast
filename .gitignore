@@ -1,0 +1,7 @@
+# Local secrets: your OpenWeatherMap key lives here
+config.js
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
