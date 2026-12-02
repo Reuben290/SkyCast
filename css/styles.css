@@ -461,38 +461,6 @@ main {
 .hero__icon .wx .drops { animation: fall 1.6s linear infinite; }
 .hero__icon .wx .drift { animation: drift 6s ease-in-out infinite alternate; }
 
-/* ---- Key dialog --------------------------------------------------------- */
-.key-dialog {
-  max-width: 460px;
-  width: calc(100% - 2rem);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: var(--ink);
-  padding: 1.75rem;
-}
-.key-dialog::backdrop { background: rgba(27, 32, 40, 0.45); backdrop-filter: blur(2px); }
-.key-dialog h2 { margin: 0 0 0.5rem; letter-spacing: -0.02em; }
-.key-dialog p { color: var(--ink-soft); margin: 0 0 1rem; }
-.key-dialog input {
-  width: 100%;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--rule);
-  border-radius: 10px;
-  background: var(--paper);
-  font-family: var(--font-mono);
-  color: inherit;
-}
-.key-note { font-size: 0.8rem; margin-top: 0.5rem !important; }
-.btn {
-  border: 0;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  padding: 0.65rem 1.3rem;
-  font-weight: 600;
-}
-
 /* ---- Footer ------------------------------------------------------------- */
 .foot {
   display: flex;

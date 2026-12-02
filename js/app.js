@@ -24,9 +24,6 @@
     chart: $("#hourly-chart"),
     chartSub: $("#chart-sub"),
     forecastList: $("#forecast"),
-    keyDialog: $("#key-dialog"),
-    keyForm: $("#key-form"),
-    keyInput: $("#key-input"),
   };
 
   const state = {
@@ -105,13 +102,8 @@
   /**
    * @param label        what the user asked for (used in messages)
    * @param fetchCurrent fn(opts) → current-weather JSON
-   * @param displayName  optional name to show instead of OWM's station name
    */
-  async function load(label, fetchCurrent, displayName = null) {
-    if (!SkyAPI.getKey()) {
-      el.keyDialog.showModal();
-      return;
-    }
+  async function load(label, fetchCurrent) {
 
     state.inflight?.abort();
     const ctrl = new AbortController();
@@ -123,7 +115,6 @@
     try {
       const current = await fetchCurrent({ signal: ctrl.signal });
       const forecast = await SkyAPI.forecast(current.coord.lat, current.coord.lon, { signal: ctrl.signal });
-      if (displayName) current.name = displayName;
       state.current = current;
       state.forecast = forecast;
       state.loadedAt = Date.now();
@@ -133,10 +124,6 @@
     } catch (err) {
       if (err.name === "AbortError") return;
       setStatus("error", explain(err, label));
-      if (err.kind === "auth" && !window.SKYCAST_CONFIG) {
-        SkyAPI.forgetKey();
-        el.keyDialog.showModal();
-      }
     } finally {
       if (state.inflight === ctrl) state.inflight = null;
       el.report.classList.remove("is-stale");
@@ -348,32 +335,9 @@
   }
 
   /* ---- 5-day outlook ---------------------------------------------------- */
-  function summariseDays() {
-    const tz = state.forecast.city.timezone;
-    const days = new Map();
-    for (const p of state.forecast.list) {
-      const d = cityDate(p.dt, tz);
-      const key = d.toISOString().slice(0, 10);
-      if (!days.has(key)) days.set(key, []);
-      days.get(key).push({ p, hour: d.getUTCHours() });
-    }
-    return [...days.values()].slice(0, 5).map((entries) => {
-      // Use the reading nearest midday as the day's "headline" weather
-      const noon = entries.reduce((a, b) => (Math.abs(b.hour - 13) < Math.abs(a.hour - 13) ? b : a)).p;
-      return {
-        dt: entries[0].p.dt,
-        lo: Math.min(...entries.map((e) => e.p.main.temp_min)),
-        hi: Math.max(...entries.map((e) => e.p.main.temp_max)),
-        pop: Math.max(...entries.map((e) => e.p.pop || 0)),
-        id: noon.weather[0].id,
-        desc: noon.weather[0].description,
-      };
-    });
-  }
-
   function renderDaily() {
     const tz = state.forecast.city.timezone;
-    const days = summariseDays();
+    const days = state.forecast.daily;
     const min = Math.min(...days.map((d) => d.lo));
     const max = Math.max(...days.map((d) => d.hi));
     const pct = (t) => ((t - min) / Math.max(max - min, 1)) * 100;
@@ -388,15 +352,6 @@
         ${d.pop >= 0.3 ? `<span class="wet">${Math.round(d.pop * 100)}% chance of rain · ${escapeHTML(d.desc)}</span>` : ""}
       </li>`).join("");
   }
-
-  /* ---- API key dialog -------------------------------------------------- */
-  el.keyForm.addEventListener("submit", () => {
-    const key = el.keyInput.value.trim();
-    if (!key) return;
-    SkyAPI.saveKey(key);
-    setStatus(null);
-    if (el.input.value.trim()) searchCity(el.input.value);
-  });
 
   /* ---- Events ---------------------------------------------------------- */
   el.form.addEventListener("submit", (e) => {
@@ -424,7 +379,7 @@
   function loadPlace(p) {
     closeSuggestions();
     el.input.value = p.name;
-    load(p.name, (opts) => SkyAPI.currentByCoords(p.lat, p.lon, opts), p.name);
+    load(p.name, (opts) => SkyAPI.currentByCoords(p.lat, p.lon, opts, p));
   }
 
   function closeSuggestions() {
@@ -464,7 +419,7 @@
   el.input.addEventListener("input", () => {
     clearTimeout(suggest.timer);
     const q = el.input.value.trim();
-    if (q.length < 2 || !SkyAPI.getKey()) return closeSuggestions();
+    if (q.length < 2) return closeSuggestions();
 
     suggest.timer = setTimeout(async () => {
       suggest.ctrl?.abort();
@@ -522,12 +477,11 @@
       async ({ coords }) => {
         locateBtn.classList.remove("is-busy");
         const { latitude: lat, longitude: lon } = coords;
-        let name = null;
+        let place = null;
         try {
-          const place = await SkyAPI.placeFromCoords(lat, lon);
-          name = place?.name || null;
-        } catch { /* fall back to OWM's station name */ }
-        load("your location", (opts) => SkyAPI.currentByCoords(lat, lon, opts), name);
+          place = await SkyAPI.placeFromCoords(lat, lon);
+        } catch { /* show the reading without a place name */ }
+        load("your location", (opts) => SkyAPI.currentByCoords(lat, lon, opts, place || { name: "Your location" }));
       },
       (err) => {
         locateBtn.classList.remove("is-busy");
@@ -589,7 +543,7 @@
   unitButtons.forEach((b) => b.addEventListener("click", () => setUnit(b.dataset.unit)));
 
   /* ---- Keep the reading fresh ------------------------------------------ */
-  // OWM updates roughly every 10 minutes; refresh quietly when the tab is
+  // Readings update every ~15 minutes; refresh quietly when the tab is
   // visible and the data has gone stale.
   const STALE_MS = 10 * 60 * 1000;
 
@@ -597,7 +551,8 @@
     const c = state.current;
     if (!c || document.hidden || state.inflight || Date.now() - state.loadedAt < STALE_MS) return;
     const { lat, lon } = c.coord;
-    load(c.name, (opts) => SkyAPI.currentByCoords(lat, lon, opts), c.name);
+    const place = { name: c.name, country: c.sys.country };
+    load(c.name, (opts) => SkyAPI.currentByCoords(lat, lon, opts, place));
   }
   setInterval(refreshIfStale, 60 * 1000);
   document.addEventListener("visibilitychange", refreshIfStale);

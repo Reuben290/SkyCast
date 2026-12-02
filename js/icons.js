@@ -54,7 +54,7 @@
     mist: `<path class="ink" stroke-width="${W}" d="M10 24h30a5 5 0 1 0 -5 -5M14 34h38M8 44h26a5 5 0 1 1 -5 5"/>`,
   };
 
-  /** Map an OpenWeatherMap condition id to one of our icon keys. */
+  /** Map a condition id (OpenWeatherMap-style, see api.js) to one of our icon keys. */
   function iconKey(id, isNight) {
     if (id >= 200 && id < 300) return "storm";
     if (id >= 300 && id < 400) return "drizzle";

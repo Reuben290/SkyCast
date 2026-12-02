@@ -108,27 +108,10 @@
     </section>
   </main>
 
-  <!-- Shown only when no API key is configured -->
-  <dialog class="key-dialog" id="key-dialog">
-    <form method="dialog" id="key-form">
-      <p class="eyebrow">Setup · one time</p>
-      <h2>Add your OpenWeatherMap key</h2>
-      <p>SkyCast reads live data from OpenWeatherMap. Grab a free key from
-        <a href="https://home.openweathermap.org/api_keys" target="_blank" rel="noopener">your OWM account</a>
-        and paste it below. It’s stored only in this browser.</p>
-      <label for="key-input" class="sr-only">API key</label>
-      <input id="key-input" type="text" placeholder="32-character key" required minlength="20" spellcheck="false" />
-      <p class="key-note">New keys can take up to an hour to activate.</p>
-      <button type="submit" class="btn">Save key</button>
-    </form>
-  </dialog>
-
   <footer class="foot">
-    <span>Data · <a href="https://openweathermap.org" target="_blank" rel="noopener">OpenWeatherMap</a></span>
+    <span>Weather data · <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</span>
     <span>Built by Reuben</span>
   </footer>
-
-  <script src="config.js" onerror="this.remove()"></script>
   <script src="js/icons.js"></script>
   <script src="js/api.js"></script>
   <script src="js/app.js"></script>
