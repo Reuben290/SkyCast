@@ -34,6 +34,7 @@
     current: null,
     forecast: null,
     inflight: null,
+    loadedAt: 0,
     clockTimer: null,
   };
 
@@ -125,6 +126,7 @@
       if (displayName) current.name = displayName;
       state.current = current;
       state.forecast = forecast;
+      state.loadedAt = Date.now();
       setStatus(null);
       render();
       remember(current);
@@ -585,6 +587,20 @@
   }
 
   unitButtons.forEach((b) => b.addEventListener("click", () => setUnit(b.dataset.unit)));
+
+  /* ---- Keep the reading fresh ------------------------------------------ */
+  // OWM updates roughly every 10 minutes; refresh quietly when the tab is
+  // visible and the data has gone stale.
+  const STALE_MS = 10 * 60 * 1000;
+
+  function refreshIfStale() {
+    const c = state.current;
+    if (!c || document.hidden || state.inflight || Date.now() - state.loadedAt < STALE_MS) return;
+    const { lat, lon } = c.coord;
+    load(c.name, (opts) => SkyAPI.currentByCoords(lat, lon, opts), c.name);
+  }
+  setInterval(refreshIfStale, 60 * 1000);
+  document.addEventListener("visibilitychange", refreshIfStale);
 
   /* ---- Start-up -------------------------------------------------------- */
   const savedUnit = localStorage.getItem("skycast:unit");
