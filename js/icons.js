@@ -79,5 +79,10 @@
     return `<svg class="wx" viewBox="0 0 64 64" ${a11y}>${ICONS[key] || ICONS.clouds}</svg>`;
   }
 
-  window.SkyIcons = { icon, iconKey, skyMood };
+  /** Same icon as a <g>, for drawing inside another SVG (e.g. the chart). */
+  function iconGroup(key, x, y, size) {
+    return `<g class="wx" transform="translate(${x} ${y}) scale(${size / 64})">${ICONS[key] || ICONS.clouds}</g>`;
+  }
+
+  window.SkyIcons = { icon, iconGroup, iconKey, skyMood };
 })();

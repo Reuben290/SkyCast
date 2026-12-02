@@ -3,7 +3,7 @@
    ========================================================================== */
 (function () {
   const { WeatherError } = SkyAPI;
-  const { icon, iconKey, skyMood } = SkyIcons;
+  const { icon, iconGroup, iconKey, skyMood } = SkyIcons;
 
   const $ = (sel) => document.querySelector(sel);
   const el = {
@@ -21,6 +21,9 @@
     hilo: $("#hilo"),
     gauges: $("#gauges"),
     updated: $("#updated"),
+    chart: $("#hourly-chart"),
+    chartSub: $("#chart-sub"),
+    forecastList: $("#forecast"),
     keyDialog: $("#key-dialog"),
     keyForm: $("#key-form"),
     keyInput: $("#key-input"),
@@ -57,7 +60,8 @@
     cityDate(unixSec, tz).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
   const fmtDuration = (sec) => {
-    const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+    const mins = Math.round(sec / 60);
+    const h = Math.floor(mins / 60), m = mins % 60;
     return h ? `${h}h ${m}m` : `${m}m`;
   };
 
@@ -173,6 +177,8 @@
     el.hilo.textContent = `H ${deg(c.main.temp_max)}  ·  L ${deg(c.main.temp_min)}  ·  feels ${deg(c.main.feels_like)}`;
 
     el.gauges.innerHTML = [humidityGauge(c), windGauge(c), airGauge(c), sunGauge(c)].join("");
+    renderHourly();
+    renderDaily();
 
     el.updated.textContent = `Observed ${fmtTime(c.dt, tz)} local time · refreshed ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 
@@ -237,10 +243,14 @@
     const vis = c.visibility ?? 10000;
     const visText = state.unit === "metric" ? `${(vis / 1000).toFixed(vis < 10000 ? 1 : 0)} km` : `${(vis / 1609).toFixed(1)} mi`;
     const trend = p < 1000 ? "Low — unsettled" : p > 1022 ? "High — settled" : "Normal";
+    // Barometer strip: 970–1050 hPa, marker at the current reading
+    const pos = Math.min(100, Math.max(0, ((p - 970) / 80) * 100));
+    const baro = `<div class="baro"><i style="left:${pos}%"></i></div>
+      <div class="baro__scale"><span>Low</span><span>1013</span><span>High</span></div>`;
     return gauge(
       "Pressure",
       `${p}<small>hPa</small>`,
-      "",
+      baro,
       `${trend}<br>Visibility ${visText}${vis >= 10000 ? "+" : ""} · cloud ${c.clouds?.all ?? 0}%`
     );
   }
@@ -272,6 +282,102 @@
     else note = `Sun set ${fmtDuration(now - sunset)} ago`;
 
     return gauge("Daylight", fmtDuration(dayLen), arc, note);
+  }
+
+  /* ---- Next 24 hours (SVG line chart) ---------------------------------- */
+  function renderHourly() {
+    const tz = state.forecast.city.timezone;
+    const pts = state.forecast.list.slice(0, 9); // 9 × 3h = 24h span
+    const W = 640, H = 210, padX = 28, top = 34, bottom = 150;
+
+    const temps = pts.map((p) => toUnit(p.main.temp));
+    const lo = Math.min(...temps), hi = Math.max(...temps);
+    const span = Math.max(hi - lo, 4); // keep flat days from looking dramatic
+    const mid = (hi + lo) / 2;
+    const xAt = (i) => padX + (i * (W - padX * 2)) / (pts.length - 1);
+    const yAt = (t) => (top + bottom) / 2 - ((t - mid) / span) * (bottom - top);
+
+    // Smooth curve through the points (Catmull-Rom → cubic Bézier)
+    const xy = temps.map((t, i) => [xAt(i), yAt(t)]);
+    let line = `M${xy[0][0]} ${xy[0][1]}`;
+    for (let i = 0; i < xy.length - 1; i++) {
+      const p0 = xy[i - 1] || xy[i], p1 = xy[i], p2 = xy[i + 1], p3 = xy[i + 2] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      line += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    const area = `${line}L${xy.at(-1)[0]} ${bottom + 12}L${xy[0][0]} ${bottom + 12}Z`;
+
+    const nodes = pts.map((p, i) => {
+      const [x, y] = xy[i];
+      const pop = Math.round((p.pop || 0) * 100);
+      const popH = (pop / 100) * 22;
+      return `
+        <line class="gridline" x1="${x}" y1="${top - 10}" x2="${x}" y2="${bottom + 12}"/>
+        ${pop ? `<rect class="pop" x="${x - 5}" y="${bottom + 12 - popH}" width="10" height="${popH}" rx="2"><title>${pop}% chance of rain</title></rect>` : ""}
+        <circle class="pt ${i === 0 ? "now" : ""}" cx="${x}" cy="${y}" r="${i === 0 ? 5 : 3.5}"/>
+        <text class="lbl" x="${x}" y="${y - 12}">${Math.round(temps[i])}°</text>
+        <text class="hr" x="${x}" y="${bottom + 32}">${i === 0 ? "Now" : fmtTime(p.dt, tz)}</text>
+        ${iconGroup(iconKey(p.weather[0].id, p.sys.pod === "n"), x - 12, bottom + 40, 24)}`;
+    }).join("");
+
+    el.chart.innerHTML = `<svg viewBox="0 0 ${W} ${H + 18}" role="img" aria-label="Temperature for the next 24 hours, from ${Math.round(lo)}° to ${Math.round(hi)}°">
+      <defs><linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color:var(--accent);stop-opacity:.35"/>
+        <stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/>
+      </linearGradient></defs>
+      <path class="area" d="${area}"/>
+      <path class="line draw" d="${line}"/>
+      ${nodes}
+    </svg>`;
+
+    const wettest = pts.reduce((a, b) => ((b.pop || 0) > (a.pop || 0) ? b : a));
+    el.chartSub.textContent =
+      (wettest.pop || 0) >= 0.2
+        ? `rain chance peaks ${Math.round(wettest.pop * 100)}% at ${fmtTime(wettest.dt, tz)}`
+        : "looks dry for the next 24h";
+  }
+
+  /* ---- 5-day outlook ---------------------------------------------------- */
+  function summariseDays() {
+    const tz = state.forecast.city.timezone;
+    const days = new Map();
+    for (const p of state.forecast.list) {
+      const d = cityDate(p.dt, tz);
+      const key = d.toISOString().slice(0, 10);
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push({ p, hour: d.getUTCHours() });
+    }
+    return [...days.values()].slice(0, 5).map((entries) => {
+      // Use the reading nearest midday as the day's "headline" weather
+      const noon = entries.reduce((a, b) => (Math.abs(b.hour - 13) < Math.abs(a.hour - 13) ? b : a)).p;
+      return {
+        dt: entries[0].p.dt,
+        lo: Math.min(...entries.map((e) => e.p.main.temp_min)),
+        hi: Math.max(...entries.map((e) => e.p.main.temp_max)),
+        pop: Math.max(...entries.map((e) => e.p.pop || 0)),
+        id: noon.weather[0].id,
+        desc: noon.weather[0].description,
+      };
+    });
+  }
+
+  function renderDaily() {
+    const tz = state.forecast.city.timezone;
+    const days = summariseDays();
+    const min = Math.min(...days.map((d) => d.lo));
+    const max = Math.max(...days.map((d) => d.hi));
+    const pct = (t) => ((t - min) / Math.max(max - min, 1)) * 100;
+
+    el.forecastList.innerHTML = days.map((d, i) => `
+      <li>
+        <span class="day">${i === 0 ? "Today" : fmtDay(d.dt, tz, "short")}</span>
+        <span class="ico">${icon(iconKey(d.id, false), d.desc)}</span>
+        <span class="lo">${deg(d.lo)}</span>
+        <span class="range" title="${escapeHTML(d.desc)}"><i style="left:${pct(d.lo)}%;right:${100 - pct(d.hi)}%"></i></span>
+        <span class="hi">${deg(d.hi)}</span>
+        ${d.pop >= 0.3 ? `<span class="wet">${Math.round(d.pop * 100)}% chance of rain · ${escapeHTML(d.desc)}</span>` : ""}
+      </li>`).join("");
   }
 
   /* ---- API key dialog -------------------------------------------------- */

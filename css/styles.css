@@ -113,7 +113,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   letter-spacing: -0.01em;
 }
 .brand img { border-radius: 10px; }
-body[data-night="true"] .brand img { filter: invert(0.88) hue-rotate(180deg); }
 
 .search {
   position: relative;
@@ -368,6 +367,21 @@ main {
 .compass .needle { transition: transform 1s var(--ease); transform-origin: 32px 32px; }
 .compass .needle path { fill: var(--ink); }
 .compass .needle path.tail { fill: var(--accent); }
+
+/* pressure: barometer strip */
+.baro {
+  position: relative;
+  height: 28px;
+  background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px 8px);
+  border-bottom: 1px solid var(--ink-soft);
+}
+.baro::after { content: ""; position: absolute; left: 53.75%; top: 30%; bottom: 0; width: 1px; background: var(--ink-soft); }
+.baro i {
+  position: absolute; bottom: -1px; width: 3px; height: 34px;
+  margin-left: -1.5px; background: var(--accent); border-radius: 2px;
+  transition: left 1s var(--ease);
+}
+.baro__scale { display: flex; justify-content: space-between; margin-top: 0.35rem; font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-soft); }
 
 /* sun: arc */
 .sunarc { width: 100%; height: auto; overflow: visible; }
