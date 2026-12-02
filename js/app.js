@@ -127,6 +127,7 @@
       state.forecast = forecast;
       setStatus(null);
       render();
+      remember(current);
     } catch (err) {
       if (err.name === "AbortError") return;
       setStatus("error", explain(err, label));
@@ -504,6 +505,75 @@
     }
   });
 
+  /* ---- Use my location ------------------------------------------------- */
+  const locateBtn = $("#locate-btn");
+
+  locateBtn.addEventListener("click", () => {
+    if (!("geolocation" in navigator)) {
+      setStatus("error", "Your browser doesn’t support location lookup — search for a city instead.");
+      return;
+    }
+    locateBtn.classList.add("is-busy");
+    setStatus("loading", "Finding you…");
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        locateBtn.classList.remove("is-busy");
+        const { latitude: lat, longitude: lon } = coords;
+        let name = null;
+        try {
+          const place = await SkyAPI.placeFromCoords(lat, lon);
+          name = place?.name || null;
+        } catch { /* fall back to OWM's station name */ }
+        load("your location", (opts) => SkyAPI.currentByCoords(lat, lon, opts), name);
+      },
+      (err) => {
+        locateBtn.classList.remove("is-busy");
+        setStatus(
+          "error",
+          err.code === err.PERMISSION_DENIED
+            ? "Location access was blocked. Allow it in your browser settings, or just search for a city."
+            : "Couldn’t get your location right now. Try searching for a city instead."
+        );
+      },
+      { timeout: 10000, maximumAge: 10 * 60 * 1000 }
+    );
+  });
+
+  /* ---- Recent searches + shareable URL --------------------------------- */
+  const RECENT_KEY = "skycast:recent";
+  const recentBox = $("#recent");
+  const recentList = $("#recent-list");
+
+  function remember(c) {
+    const entry = { name: c.name, country: c.sys.country, lat: c.coord.lat, lon: c.coord.lon };
+    const recent = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]")
+      .filter((r) => !(r.name === entry.name && r.country === entry.country));
+    recent.unshift(entry);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, 6)));
+    renderRecent();
+
+    // Put the city in the URL so a reading can be shared or bookmarked
+    const url = new URL(location.href);
+    url.searchParams.set("city", c.sys.country ? `${c.name},${c.sys.country}` : c.name);
+    history.replaceState(null, "", url);
+  }
+
+  function renderRecent() {
+    const recent = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    recentBox.hidden = !recent.length;
+    recentList.innerHTML = recent
+      .map((r, i) => `<button type="button" class="chip" data-recent="${i}">${escapeHTML(r.name)}<small> ${escapeHTML(r.country || "")}</small></button>`)
+      .join("");
+  }
+
+  recentList.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-recent]");
+    if (!btn) return;
+    const r = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]")[+btn.dataset.recent];
+    if (r) loadPlace(r);
+  });
+
   /* ---- °C / °F --------------------------------------------------------- */
   const unitButtons = document.querySelectorAll("[data-unit]");
 
@@ -519,4 +589,11 @@
   /* ---- Start-up -------------------------------------------------------- */
   const savedUnit = localStorage.getItem("skycast:unit");
   if (savedUnit === "imperial" || savedUnit === "metric") setUnit(savedUnit);
+  renderRecent();
+
+  const sharedCity = new URLSearchParams(location.search).get("city");
+  if (sharedCity) {
+    el.input.value = sharedCity.split(",")[0];
+    searchCity(sharedCity);
+  }
 })();
